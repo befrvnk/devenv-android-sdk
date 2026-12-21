@@ -127,10 +127,12 @@
           pkgs = import nixpkgs { inherit system; };
           lib = nixpkgs.lib;
 
-          evalGradleIntegrationModule =
-            enabled:
+          evalAndroidSdkModule =
+            modulePkgs: androidSdk:
             (lib.evalModules {
-              specialArgs = { inherit pkgs; };
+              specialArgs = {
+                pkgs = modulePkgs;
+              };
               modules = [
                 (
                   { lib, ... }:
@@ -156,15 +158,40 @@
                   }
                 )
                 self.devenvModules.default
-                {
-                  androidSdk = {
-                    enable = true;
-                    addSdkPaths = false;
-                    gradleIntegration.enable = enabled;
-                  };
-                }
+                { inherit androidSdk; }
               ];
-            }).config.enterShell;
+            }).config;
+
+          evalGradleIntegrationModule =
+            enabled:
+            (evalAndroidSdkModule pkgs {
+              enable = true;
+              addSdkPaths = false;
+              gradleIntegration.enable = enabled;
+            }).enterShell;
+
+          # androidenv adds 32-bit libraries to build-tools on x86_64-linux only.
+          linuxPkgs = import nixpkgs {
+            system = "x86_64-linux";
+            config.allowUnfree = true;
+          };
+          evalLinuxBuildTools =
+            buildTools:
+            (evalAndroidSdkModule linuxPkgs {
+              enable = true;
+              inherit buildTools;
+              tools = null;
+            }).androidSdk.composition.build-tools;
+          hasI686Ncurses5 =
+            drv:
+            lib.elem linuxPkgs.pkgsi686Linux.ncurses5.drvPath (
+              map (input: input.drvPath or null) drv.buildInputs
+            );
+          modernLinuxBuildTools = evalLinuxBuildTools [ "37.0.0" ];
+          legacyLinuxBuildTools = evalLinuxBuildTools [
+            "37.0.0"
+            "29.0.3"
+          ];
 
           disabledGradleIntegrationEnterShell = evalGradleIntegrationModule false;
           enabledGradleIntegrationEnterShell = evalGradleIntegrationModule true;
@@ -189,6 +216,13 @@
               '';
 
           check-sdk-versions = self.packages.${system}.check-sdk-versions;
+
+          # build-tools >= 30 have no 32-bit host binaries, so the uncached i686
+          # ncurses5 is dropped unless an older build-tools version is configured.
+          build-tools-i686-ncurses =
+            assert !lib.any hasI686Ncurses5 modernLinuxBuildTools;
+            assert lib.all hasI686Ncurses5 legacyLinuxBuildTools;
+            pkgs.runCommand "android-sdk-build-tools-i686-ncurses" { } "touch $out";
 
           gradle-integration =
             assert disabledGradleIntegrationEnterShell == "";
@@ -243,6 +277,19 @@
                 actionlint "''${workflow_files[@]}"
                 touch $out
               '';
+        }
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          # Builds build-tools without the i686 ncurses5 and runs their dynamically linked tools.
+          build-tools-x86_64-linux =
+            let
+              buildTools = builtins.head modernLinuxBuildTools;
+              buildToolsDir = "${buildTools}/libexec/android-sdk/build-tools/37.0.0";
+            in
+            pkgs.runCommand "android-sdk-build-tools-x86_64-linux" { } ''
+              ${buildToolsDir}/aapt2 version
+              ${buildToolsDir}/llvm-rs-cc --version
+              touch $out
+            '';
         }
       );
     };

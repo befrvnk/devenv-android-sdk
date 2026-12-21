@@ -1,4 +1,7 @@
-{ buildGoModule }:
+{
+  buildGoModule,
+  doCheck ? true,
+}:
 
 buildGoModule {
   pname = "check-sdk-versions";
@@ -12,5 +15,5 @@ buildGoModule {
     "cmd/generate-sdk-version-report"
   ];
 
-  doCheck = true;
+  inherit doCheck;
 }

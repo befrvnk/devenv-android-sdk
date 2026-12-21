@@ -188,6 +188,8 @@ check-sdk-versions
 
 It also verifies that your configured versions are present in the metadata this shell uses and suggests version updates from that same `used` metadata. Preview/RC/alpha/beta build-tools and NDK versions are filtered out of latest-version suggestions.
 
+The checker is built lazily: entering the shell only references its pinned Nix derivation, and the first `check-sdk-versions` call builds it with `nix-store --realise` (rooted under `$DEVENV_STATE`). Shells that never run it, such as CI jobs, do not pay for the Go build.
+
 Example output:
 
 ```text
@@ -273,8 +275,12 @@ androidSdk = {
   ndk = "28.2.13676358";
 
   cmdLineTools = "11.0";
-  tools = "26.1.1";
+  tools = "26.1.1"; # null skips the deprecated tools package
   cmake = [ "3.22.1" ];
+
+  # null (default): only add nixpkgs' uncached 32-bit ncurses5 to build-tools
+  # on x86_64-linux when a build-tools version below 30 is configured.
+  buildTools32BitNcurses = null;
 
   includeEmulator = true;
   includeNDK = true;
@@ -295,6 +301,15 @@ androidSdk = {
   };
 };
 ```
+
+### Keeping SDK setup small
+
+Every installed package is an unfree derivation built from Google's archives, so none of it comes from cache.nixos.org:
+
+- Install only the `platforms` the build needs. `platforms` is a list option, so a devenv profile can append more platforms for local development, for example base `platforms = [ "37.0" ];` and `profiles.dev.module.androidSdk.platforms = [ "36" "35" ];`.
+- Set `tools = null;` unless something uses `$ANDROID_HOME/tools` (for example the legacy `monitor`). The deprecated package is a 155 MB download and also pulls in JDK 8 and 32-bit X11 libraries.
+- Set `includeNDK = false;` and `cmake = [ ];` when the project has no native code.
+- On x86_64-linux, nixpkgs' androidenv adds a 32-bit `ncurses5` to build-tools that cache.nixos.org does not provide, so it is compiled from source. Build-tools 30 and newer ship no 32-bit host binaries, so the module drops this dependency automatically for them (see `buildTools32BitNcurses`).
 
 ## Development
 

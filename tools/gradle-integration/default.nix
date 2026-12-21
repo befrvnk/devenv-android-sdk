@@ -1,4 +1,7 @@
-{ buildGoModule }:
+{
+  buildGoModule,
+  doCheck ? true,
+}:
 
 buildGoModule {
   pname = "sync-android-gradle-integration";
@@ -9,7 +12,7 @@ buildGoModule {
 
   subPackages = [ "cmd/sync-android-gradle-integration" ];
 
-  doCheck = true;
+  inherit doCheck;
   checkPhase = ''
     runHook preCheck
     go test ./...

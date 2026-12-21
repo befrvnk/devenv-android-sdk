@@ -39,21 +39,56 @@ let
     EOF
   '';
 
-  androidEnvCallPackage = pkgs.newScope {
-    unzip = androidEnvUnzip;
-    callPackage = androidEnvCallPackage;
-  };
+  # nixpkgs' androidenv adds 32-bit glibc, zlib and ncurses5 to every build-tools
+  # package on x86_64-linux. Only build-tools <= 29 ship 32-bit host binaries;
+  # newer releases only contain 32-bit Android device libraries, which
+  # autoPatchelf never inspects. The i686 ncurses5 is not in cache.nixos.org, so
+  # it would otherwise be compiled from source just to be ignored.
+  repoLatestBuildTools = (lib.importJSON cfg.repoJson).latest.build-tools;
+  resolvedBuildTools = map (
+    version: if version == "latest" then repoLatestBuildTools else version
+  ) cfg.buildTools;
+  buildToolsNeed32BitNcurses = lib.any (
+    version: lib.toInt (lib.versions.major version) < 30
+  ) resolvedBuildTools;
+  include32BitNcurses =
+    if cfg.buildTools32BitNcurses == null then
+      buildToolsNeed32BitNcurses
+    else
+      cfg.buildTools32BitNcurses;
+  drop32BitNcurses =
+    pkgs.stdenv.hostPlatform.isLinux && pkgs.stdenv.hostPlatform.isx86_64 && !include32BitNcurses;
 
-  androidEnvPkgs = pkgs // {
-    unzip = androidEnvUnzip;
-    callPackage = androidEnvCallPackage;
-  };
+  androidEnvScopeOverrides =
+    lib.optionalAttrs (cfg.fixDuplicateZipEntries && cfg.includeSources) {
+      unzip = androidEnvUnzip;
+    }
+    # Only build-tools.nix uses pkgsi686Linux.ncurses5; stdenv ignores null inputs.
+    // lib.optionalAttrs drop32BitNcurses {
+      pkgsi686Linux = pkgs.pkgsi686Linux // {
+        ncurses5 = null;
+      };
+    };
+
+  androidEnvCallPackage = pkgs.newScope (
+    androidEnvScopeOverrides
+    // {
+      callPackage = androidEnvCallPackage;
+    }
+  );
+
+  androidEnvPkgs =
+    pkgs
+    // androidEnvScopeOverrides
+    // {
+      callPackage = androidEnvCallPackage;
+    };
 
   androidEnv = pkgs.androidenv.override (
     {
       licenseAccepted = cfg.licenseAccepted;
     }
-    // lib.optionalAttrs (cfg.fixDuplicateZipEntries && cfg.includeSources) {
+    // lib.optionalAttrs (androidEnvScopeOverrides != { }) {
       pkgs = androidEnvPkgs;
     }
   );
@@ -90,8 +125,12 @@ let
   repoJsonMetadataMode =
     if cfg.repoJsonWritablePath != null then "project-local writable" else "bundled/pinned read-only";
 
-  checkSdkVersions = pkgs.callPackage ./tools/check-sdk-versions { };
-  gradleIntegration = pkgs.callPackage ./tools/gradle-integration { };
+  # Tests run in this repository's flake checks, not in every consuming shell.
+  checkSdkVersions = pkgs.callPackage ./tools/check-sdk-versions { doCheck = false; };
+  gradleIntegration = pkgs.callPackage ./tools/gradle-integration { doCheck = false; };
+
+  # Reference only the pinned .drv so shells do not build the checker until it is used.
+  checkSdkVersionsDrv = builtins.unsafeDiscardOutputDependency checkSdkVersions.drvPath;
 
   checkSdkVersionsConfig = pkgs.writeText "check-sdk-versions-config.json" (
     builtins.toJSON {
@@ -194,6 +233,17 @@ in
       description = "Android build-tools versions to install.";
     };
 
+    buildTools32BitNcurses = lib.mkOption {
+      type = lib.types.nullOr lib.types.bool;
+      default = null;
+      description = ''
+        Whether build-tools on x86_64-linux depend on the 32-bit ncurses5 that
+        nixpkgs' androidenv adds. It is not available from cache.nixos.org and
+        is only needed by build-tools versions below 30, which ship 32-bit host
+        binaries. null enables it only when such a version is configured.
+      '';
+    };
+
     platformTools = lib.mkOption {
       type = lib.types.str;
       default = androidSdkDefaults.platformTools;
@@ -219,9 +269,13 @@ in
     };
 
     tools = lib.mkOption {
-      type = lib.types.str;
+      type = lib.types.nullOr lib.types.str;
       default = androidSdkDefaults.tools;
-      description = "Legacy Android SDK tools version to install.";
+      description = ''
+        Legacy Android SDK tools version to install. Set to null to skip the
+        deprecated tools package (and its JDK 8 and 32-bit library dependencies)
+        when nothing uses $ANDROID_HOME/tools.
+      '';
     };
 
     cmake = lib.mkOption {
@@ -326,6 +380,15 @@ in
       description = "Whether to add Android SDK tools to PATH in enterShell.";
     };
 
+    composition = lib.mkOption {
+      type = lib.types.raw;
+      readOnly = true;
+      internal = true;
+      default = androidComposition;
+      defaultText = lib.literalMD "the androidenv composition built from these options";
+      description = "The androidenv composition built from these options.";
+    };
+
     gradleIntegration = {
       enable = lib.mkEnableOption "Gradle local.properties synchronization through a stable project-local SDK symlink";
 
@@ -368,7 +431,21 @@ in
     };
 
     scripts.check-sdk-versions.exec = ''
-      exec ${checkSdkVersions}/bin/check-sdk-versions --config ${checkSdkVersionsConfig}
+      set -euo pipefail
+
+      if ! command -v nix-store >/dev/null 2>&1; then
+        echo "check-sdk-versions: nix-store is required to build the pinned checker on first use." >&2
+        exit 127
+      fi
+
+      realise_args=(--realise ${checkSdkVersionsDrv} --quiet --no-build-output)
+      if [ -n "''${DEVENV_STATE:-}" ]; then
+        mkdir -p "$DEVENV_STATE"
+        realise_args+=(--add-root "$DEVENV_STATE/check-sdk-versions")
+      fi
+
+      check_sdk_versions_out="$(nix-store "''${realise_args[@]}")"
+      exec "$check_sdk_versions_out/bin/check-sdk-versions" --config ${checkSdkVersionsConfig}
     '';
 
     scripts.update-android-sdk-repo.exec = updateRepoScript;
