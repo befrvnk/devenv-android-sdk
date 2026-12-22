@@ -9,13 +9,7 @@ let
   cfg = config.androidSdk;
   androidSdkDefaults = import ./android-sdk-defaults.nix;
 
-  androidRepoRuby = pkgs.ruby.withPackages (
-    rubyPackages: with rubyPackages; [
-      curb
-      nokogiri
-      slop
-    ]
-  );
+  updateRepoJson = pkgs.callPackage ./tools/update-repo-json { bootstrap = cfg.repoJson; };
 
   # Google occasionally publishes Android SDK source ZIPs with duplicate entries
   # (for example source-37.0_r01.zip). nixpkgs' unzip setup hook uses
@@ -178,23 +172,7 @@ let
 
         ${enterMetadataRoot}
         REPO_JSON=${lib.escapeShellArg cfg.repoJsonWritablePath}
-        mkdir -p "$(dirname "$REPO_JSON")"
-
-        if [ ! -f "$REPO_JSON" ]; then
-          cp "${cfg.repoJson}" "$REPO_JSON"
-        fi
-        chmod u+w "$REPO_JSON"
-
-        echo "Updating Android SDK metadata from Google..."
-        ${androidRepoRuby}/bin/ruby -e 'load "${pkgs.path}/pkgs/development/mobile/androidenv/update.rb"' -- \
-          --packages repo://repository#2-3 \
-          --images image://google_apis_playstore#2-3 \
-          --addons repo://addon#2-3 \
-          --input "$REPO_JSON" \
-          --output "$REPO_JSON"
-
-        echo ""
-        echo "✓ Updated $REPO_JSON"
+        ANDROID_SDK_REPO_JSON="$REPO_JSON" ${updateRepoJson}/bin/update-repo-json
         echo ""
         echo "Commit the changed $REPO_JSON, then reload your devenv shell so Nix composes"
         echo "the SDK from the updated metadata."
@@ -219,7 +197,7 @@ in
     };
 
     repoJsonWritablePath = lib.mkOption {
-      type = lib.types.nullOr lib.types.str;
+      type = lib.types.nullOr lib.types.nonEmptyStr;
       default = null;
       example = "nix/android-sdk/repo.json";
       description = ''

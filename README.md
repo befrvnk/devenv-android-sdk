@@ -235,7 +235,7 @@ When Google has newer versions, run:
 update-android-sdk-repo
 ```
 
-This rewrites your configured `repoJsonWritablePath` from Google's SDK repository XML. Commit the changed `repo.json` so other machines can reproduce the same SDK, then reload the shell:
+This rewrites your configured `repoJsonWritablePath` from Google's SDK repository XML. Both the project-local and flake updaters validate the generated JSON in a sibling temporary file before atomically replacing the destination. A failed download or invalid output leaves the original file intact. Commit the changed `repo.json` so other machines can reproduce the same SDK, then reload the shell:
 
 ```bash
 git add nix/android-sdk/repo.json

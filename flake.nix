@@ -35,14 +35,6 @@
             }
           );
 
-          androidRepoRuby = pkgs.ruby.withPackages (
-            rubyPackages: with rubyPackages; [
-              curb
-              nokogiri
-              slop
-            ]
-          );
-
           gradleIntegration = pkgs.callPackage ./tools/gradle-integration { };
 
           generateSdkVersionReport = pkgs.writeShellApplication {
@@ -54,41 +46,6 @@
             '';
           };
 
-          updateRepoJson = pkgs.writeShellApplication {
-            name = "update-repo-json";
-            runtimeInputs = [
-              pkgs.coreutils
-              androidRepoRuby
-            ];
-            text = ''
-              repo_json="''${ANDROID_SDK_REPO_JSON:-repo.json}"
-
-              if [ ! -f "$repo_json" ]; then
-                echo "Android SDK repo metadata does not exist: $repo_json" >&2
-                echo "Set ANDROID_SDK_REPO_JSON to update a different path." >&2
-                exit 1
-              fi
-
-              mkdir -p "$(dirname "$repo_json")"
-              chmod u+w "$repo_json"
-
-              tmp="$(mktemp)"
-              trap 'rm -f "$tmp"' EXIT
-
-              echo "Updating Android SDK metadata from Google into $repo_json..."
-              ruby -e 'load "${pkgs.path}/pkgs/development/mobile/androidenv/update.rb"' -- \
-                --packages repo://repository#2-3 \
-                --images image://google_apis_playstore#2-3 \
-                --addons repo://addon#2-3 \
-                --input "$repo_json" \
-                --output "$tmp"
-
-              mv "$tmp" "$repo_json"
-              trap - EXIT
-
-              echo "✓ Updated $repo_json"
-            '';
-          };
         in
         {
           repo-json = pkgs.runCommand "android-sdk-repo-json" { } ''
@@ -101,7 +58,7 @@
 
           generate-sdk-version-report = generateSdkVersionReport;
 
-          update-repo-json = updateRepoJson;
+          update-repo-json = pkgs.callPackage ./tools/update-repo-json { };
 
           default = self.packages.${system}.repo-json;
         }
@@ -268,18 +225,37 @@
           repo-json-valid =
             pkgs.runCommand "android-sdk-repo-json-valid" { nativeBuildInputs = [ pkgs.jq ]; }
               ''
-                jq -e '
-                  type == "object"
-                  and has("addons")
-                  and has("extras")
-                  and has("images")
-                  and has("latest")
-                  and has("licenses")
-                  and has("packages")
-                ' ${./repo.json} > /dev/null
+                jq -es -f ${./tools/update-repo-json/validate.jq} ${./repo.json} > /dev/null
 
                 cp ${./repo.json} $out
               '';
+
+          update-repo-json =
+            let
+              updater = pkgs.callPackage ./tools/update-repo-json {
+                bootstrap = ./repo.json;
+                repoRuby = pkgs.writeShellScriptBin "ruby" ''
+                  output="''${@: -1}"
+                  case "$mode" in
+                    fail) echo partial > "$output"; exit 1 ;;
+                    invalid) echo '{}' > "$output" ;;
+                    valid) cp ${./repo.json} "$output" ;;
+                  esac
+                '';
+              };
+            in
+            pkgs.runCommand "android-sdk-update-tests" { nativeBuildInputs = [ updater ]; } ''
+              export ANDROID_SDK_REPO_JSON="project dir/repo.json"
+              mode=valid update-repo-json
+              cmp ${./repo.json} "$ANDROID_SDK_REPO_JSON"
+              echo original > "$ANDROID_SDK_REPO_JSON"
+              for mode in fail invalid; do
+                if mode="$mode" update-repo-json; then exit 1; fi
+                test "$(cat "$ANDROID_SDK_REPO_JSON")" = original
+              done
+              test -z "$(find 'project dir' -name '*.tmp.*')"
+              touch $out
+            '';
 
           check-sdk-versions = self.packages.${system}.check-sdk-versions;
 
