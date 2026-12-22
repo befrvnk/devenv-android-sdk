@@ -351,8 +351,10 @@ test-check-sdk-versions  # Go unit tests for the checker
 fmt-gradle-integration   # gofmt for tools/gradle-integration/src
 test-gradle-integration  # Go unit tests for Gradle synchronization
 lint-workflows           # actionlint + shellcheck for GitHub Actions workflows
-check-repo               # nix flake check
+check-repo               # nix flake check, including Go and Nix formatting
 ```
+
+Use `nixfmt` on changed Nix files and the `fmt-*` commands above for Go before committing.
 
 The `check-sdk-versions` implementation lives in `tools/check-sdk-versions`. See [`tools/check-sdk-versions/README.md`](tools/check-sdk-versions/README.md) for its design, config format, and test workflow.
 

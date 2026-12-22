@@ -223,6 +223,26 @@
           enabledGradleIntegrationScript = pkgs.writeShellScript "enabled-gradle-integration-enter-shell" enabledGradleIntegrationEnterShell;
         in
         {
+          formatting =
+            pkgs.runCommand "android-sdk-formatting"
+              {
+                nativeBuildInputs = [
+                  pkgs.findutils
+                  pkgs.go
+                  pkgs.nixfmt
+                ];
+              }
+              ''
+                cd ${self}
+                find . -name '*.nix' -exec nixfmt --check {} +
+                unformatted="$(gofmt -l .)"
+                if [ -n "$unformatted" ]; then
+                  printf 'Run gofmt on:\n%s\n' "$unformatted" >&2
+                  exit 1
+                fi
+                touch $out
+              '';
+
           repo-json-valid =
             pkgs.runCommand "android-sdk-repo-json-valid" { nativeBuildInputs = [ pkgs.jq ]; }
               ''
