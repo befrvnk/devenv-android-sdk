@@ -122,6 +122,12 @@ let
   repoJsonForChecks =
     if cfg.repoJsonWritablePath != null then cfg.repoJsonWritablePath else toString cfg.repoJson;
 
+  enterMetadataRoot = lib.optionalString (
+    cfg.repoJsonWritablePath != null && !lib.hasPrefix "/" cfg.repoJsonWritablePath
+  ) ''
+    cd -- "''${DEVENV_ROOT:?DEVENV_ROOT is required for relative Android SDK metadata paths}"
+  '';
+
   repoJsonMetadataMode =
     if cfg.repoJsonWritablePath != null then "project-local writable" else "bundled/pinned read-only";
 
@@ -169,7 +175,8 @@ let
       ''
         set -euo pipefail
 
-        REPO_JSON="${cfg.repoJsonWritablePath}"
+        ${enterMetadataRoot}
+        REPO_JSON=${lib.escapeShellArg cfg.repoJsonWritablePath}
         mkdir -p "$(dirname "$REPO_JSON")"
 
         if [ ! -f "$REPO_JSON" ]; then
@@ -432,6 +439,7 @@ in
 
     scripts.check-sdk-versions.exec = ''
       set -euo pipefail
+      ${enterMetadataRoot}
 
       if ! command -v nix-store >/dev/null 2>&1; then
         echo "check-sdk-versions: nix-store is required to build the pinned checker on first use." >&2

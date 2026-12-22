@@ -223,7 +223,7 @@ Do **not** run `update-android-sdk-repo` for this workflow; it cannot mutate a b
 
 ### Workflow B: project-local writable metadata (`repoJsonWritablePath != null`)
 
-In this mode, the `used` metadata is the project-local `repo.json` configured by `repoJsonWritablePath`.
+In this mode, the `used` metadata is the project-local `repo.json` configured by `repoJsonWritablePath`. Both commands resolve relative paths from `DEVENV_ROOT`, even when run in a subdirectory. Absolute paths are used as supplied.
 
 When Google has newer versions, run:
 
