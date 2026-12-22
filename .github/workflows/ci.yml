@@ -38,3 +38,12 @@ jobs:
 
       - name: Build update tool
         run: nix build .#update-repo-json --print-build-logs
+
+  required:
+    name: Nix flake checks
+    needs: flake
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both platforms to pass
+        run: test "${{ needs.flake.result }}" = success
