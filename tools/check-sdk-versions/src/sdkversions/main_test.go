@@ -10,6 +10,28 @@ import (
 	"testing"
 )
 
+func TestWritableConfigResolvesOnlyRelativePathsFromDevenvRoot(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("DEVENV_ROOT", root)
+	for path, want := range map[string]string{
+		"sdk/repo.json":       filepath.Join(root, "sdk/repo.json"),
+		"/external/repo.json": "/external/repo.json",
+	} {
+		config := writeTestFile(t, "config.json", `{
+		  "metadataWritable": true,
+		  "usedRepoJson": "`+path+`",
+		  "nixpkgsRepoJson": "nixpkgs.json"
+		}`)
+		cfg, err := LoadConfig(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.UsedRepoJSON != want || cfg.NixpkgsRepoJSON != "nixpkgs.json" {
+			t.Fatalf("unexpected config paths: %+v", cfg)
+		}
+	}
+}
+
 func TestCheckSDKVersionsEndToEndBundledMetadata(t *testing.T) {
 	usedRepoJSON := writeTestRepoJSON(t, `{
   "packages": {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 )
 
@@ -66,6 +67,9 @@ func LoadConfig(path string) (Config, error) {
 	}
 	if cfg.NixpkgsRepoJSON == "" {
 		return Config{}, fmt.Errorf("config missing nixpkgsRepoJson")
+	}
+	if root := os.Getenv("DEVENV_ROOT"); root != "" && cfg.MetadataWritable && !filepath.IsAbs(cfg.UsedRepoJSON) {
+		cfg.UsedRepoJSON = filepath.Join(root, cfg.UsedRepoJSON)
 	}
 	if cfg.MetadataMode == "" {
 		if cfg.MetadataWritable {

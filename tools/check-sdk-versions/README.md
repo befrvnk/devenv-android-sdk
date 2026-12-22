@@ -83,6 +83,8 @@ For tests that should not hit the network, pass an empty Google URL:
 
 `--strict` fails after printing the report if a configured version is absent from the used metadata. Newer versions and unavailable Google metadata remain advisory.
 
+When `metadataWritable` is true, relative `usedRepoJson` paths resolve under `DEVENV_ROOT` when set, or the working directory outside devenv. Absolute paths are unchanged.
+
 Generate the bundled-metadata report used by the repository automation:
 
 ```bash
