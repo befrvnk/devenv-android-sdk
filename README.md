@@ -188,6 +188,8 @@ check-sdk-versions
 
 It also verifies that your configured versions are present in the metadata this shell uses and suggests version updates from that same `used` metadata. Preview/RC/alpha/beta build-tools and NDK versions are filtered out of latest-version suggestions.
 
+For packages with a `latest` entry in `repo.json`, you can use `"latest"` instead of a version (for example, `buildTools = [ "latest" ];`). The module resolves this from the pinned metadata, not the live Google feed, for SDK composition, Gradle paths, and the checker. Reload the shell after updating metadata.
+
 The checker is built lazily: entering the shell only references its pinned Nix derivation, and the first `check-sdk-versions` call builds it with `nix-store --realise` (rooted under `$DEVENV_STATE`). Shells that never run it, such as CI jobs, do not pay for the Go build.
 
 Example output:

@@ -39,18 +39,27 @@ let
     EOF
   '';
 
+  latest = (lib.importJSON cfg.repoJson).latest;
+  resolve = key: version: if version == "latest" then latest.${key} else version;
+  versions = {
+    platforms = map (resolve "platforms") cfg.platforms;
+    buildTools = map (resolve "build-tools") cfg.buildTools;
+    platformTools = resolve "platform-tools" cfg.platformTools;
+    emulator = resolve "emulator" cfg.emulator;
+    ndk = resolve "ndk" cfg.ndk;
+    cmdlineTools = resolve "cmdline-tools" cfg.cmdLineTools;
+    cmake = map (resolve "cmake") cfg.cmake;
+  };
+  primaryBuildTools = builtins.head versions.buildTools;
+
   # nixpkgs' androidenv adds 32-bit glibc, zlib and ncurses5 to every build-tools
   # package on x86_64-linux. Only build-tools <= 29 ship 32-bit host binaries;
   # newer releases only contain 32-bit Android device libraries, which
   # autoPatchelf never inspects. The i686 ncurses5 is not in cache.nixos.org, so
   # it would otherwise be compiled from source just to be ignored.
-  repoLatestBuildTools = (lib.importJSON cfg.repoJson).latest.build-tools;
-  resolvedBuildTools = map (
-    version: if version == "latest" then repoLatestBuildTools else version
-  ) cfg.buildTools;
   buildToolsNeed32BitNcurses = lib.any (
     version: lib.toInt (lib.versions.major version) < 30
-  ) resolvedBuildTools;
+  ) versions.buildTools;
   include32BitNcurses =
     if cfg.buildTools32BitNcurses == null then
       buildToolsNeed32BitNcurses
@@ -95,20 +104,20 @@ let
 
   androidSdkArgs = {
     repoJson = cfg.repoJson;
-    cmdLineToolsVersion = cfg.cmdLineTools;
-    toolsVersion = cfg.tools;
-    platformToolsVersion = cfg.platformTools;
-    buildToolsVersions = cfg.buildTools;
+    cmdLineToolsVersion = versions.cmdlineTools;
+    toolsVersion = resolve "tools" cfg.tools;
+    platformToolsVersion = versions.platformTools;
+    buildToolsVersions = versions.buildTools;
     includeEmulator = cfg.includeEmulator;
-    emulatorVersion = cfg.emulator;
-    platformVersions = cfg.platforms;
+    emulatorVersion = versions.emulator;
+    platformVersions = versions.platforms;
     includeSources = cfg.includeSources;
     includeSystemImages = cfg.includeSystemImages;
     systemImageTypes = cfg.systemImageTypes;
     abiVersions = cfg.abis;
-    cmakeVersions = cfg.cmake;
+    cmakeVersions = versions.cmake;
     includeNDK = cfg.includeNDK;
-    ndkVersions = [ cfg.ndk ];
+    ndkVersions = [ versions.ndk ];
     useGoogleAPIs = cfg.useGoogleAPIs;
     useGoogleTVAddOns = cfg.useGoogleTVAddOns;
     includeExtras = cfg.includeExtras;
@@ -144,15 +153,7 @@ let
       nixpkgsRepoJson = "${pkgs.path}/pkgs/development/mobile/androidenv/repo.json";
       metadataMode = repoJsonMetadataMode;
       metadataWritable = cfg.repoJsonWritablePath != null;
-      configured = {
-        platforms = cfg.platforms;
-        buildTools = cfg.buildTools;
-        platformTools = cfg.platformTools;
-        emulator = cfg.emulator;
-        ndk = cfg.ndk;
-        cmdlineTools = cfg.cmdLineTools;
-        cmake = cfg.cmake;
-      };
+      configured = versions;
     }
   );
 
@@ -434,7 +435,7 @@ in
       ANDROID_NDK_ROOT = "${androidSdk}/libexec/android-sdk/ndk-bundle";
     }
     // lib.optionalAttrs cfg.setGradleAapt2Override {
-      GRADLE_OPTS = lib.mkDefault "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdk}/libexec/android-sdk/build-tools/${builtins.head cfg.buildTools}/aapt2";
+      GRADLE_OPTS = lib.mkDefault "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdk}/libexec/android-sdk/build-tools/${primaryBuildTools}/aapt2";
     };
 
     scripts.check-sdk-versions.exec = ''
@@ -466,7 +467,7 @@ in
             pkgs.vulkan-loader
             pkgs.libGL
           ]
-        }:$ANDROID_HOME/build-tools/${builtins.head cfg.buildTools}/lib64/:$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/lib/:$LD_LIBRARY_PATH"
+        }:$ANDROID_HOME/build-tools/${primaryBuildTools}/lib64/:$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/lib/:$LD_LIBRARY_PATH"
         export ANDROID_USER_HOME="$(pwd)/.android"
         export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
         mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"

@@ -188,6 +188,12 @@
               map (input: input.drvPath or null) drv.buildInputs
             );
           modernLinuxBuildTools = evalLinuxBuildTools [ "37.0.0" ];
+          latestSdk = evalAndroidSdkModule linuxPkgs {
+            enable = true;
+            buildTools = [ "latest" ];
+            tools = null;
+          };
+          latestBuildTools = (lib.importJSON ./repo.json).latest.build-tools;
           legacyLinuxBuildTools = evalLinuxBuildTools [
             "37.0.0"
             "29.0.3"
@@ -216,6 +222,11 @@
               '';
 
           check-sdk-versions = self.packages.${system}.check-sdk-versions;
+
+          latest-build-tools =
+            assert lib.hasSuffix "/build-tools/${latestBuildTools}/aapt2" latestSdk.env.GRADLE_OPTS;
+            assert lib.hasInfix "/build-tools/${latestBuildTools}/lib64/" latestSdk.enterShell;
+            pkgs.runCommand "android-sdk-latest-build-tools" { } "touch $out";
 
           # build-tools >= 30 have no 32-bit host binaries, so the uncached i686
           # ncurses5 is dropped unless an older build-tools version is configured.

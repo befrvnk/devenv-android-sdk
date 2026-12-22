@@ -8,6 +8,7 @@ import (
 
 type RepoMetadata struct {
 	Packages map[string]map[string]json.RawMessage `json:"packages"`
+	Aliases  map[string]string                     `json:"latest"`
 }
 
 func LoadRepoMetadata(path string) (RepoMetadata, error) {

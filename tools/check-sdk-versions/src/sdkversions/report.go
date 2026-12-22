@@ -77,15 +77,6 @@ func CheckSDKVersions(cfg Config, googleURL string, out io.Writer) error {
 	fmt.Fprintln(out, "Checking for Android SDK updates...")
 	fmt.Fprintln(out)
 
-	fmt.Fprintln(out, "Current versions (devenv.nix):")
-	fmt.Fprintf(out, "  platforms:      %s\n", strings.Join(cfg.Configured.Platforms, ", "))
-	fmt.Fprintf(out, "  build-tools:    %s\n", strings.Join(cfg.Configured.BuildTools, ", "))
-	fmt.Fprintf(out, "  platform-tools: %s\n", cfg.Configured.PlatformTools)
-	fmt.Fprintf(out, "  emulator:       %s\n", cfg.Configured.Emulator)
-	fmt.Fprintf(out, "  ndk:            %s\n", cfg.Configured.NDK)
-	fmt.Fprintf(out, "  cmdline-tools:  %s\n", cfg.Configured.CmdlineTools)
-	fmt.Fprintf(out, "  cmake:          %s\n", strings.Join(cfg.Configured.CMake, ", "))
-	fmt.Fprintln(out)
 	fmt.Fprintf(out, "Metadata used by this shell (%s):\n", cfg.MetadataMode)
 	fmt.Fprintf(out, "  %s\n", cfg.UsedRepoJSON)
 	fmt.Fprintln(out)
@@ -102,6 +93,15 @@ func CheckSDKVersions(cfg Config, googleURL string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("failed to read used Android SDK metadata %s: %w", cfg.UsedRepoJSON, err)
 	}
+	cfg.Configured = cfg.Configured.resolveLatest(usedRepo)
+	fmt.Fprintln(out, "Current versions (devenv.nix):")
+	for _, spec := range packageSpecs {
+		if versions := spec.Configured(cfg.Configured); len(versions) > 0 {
+			fmt.Fprintf(out, "  %-15s %s\n", spec.Label+":", strings.Join(versions, ", "))
+		}
+	}
+	fmt.Fprintln(out)
+
 	nixpkgsRepo, err := LoadRepoMetadata(cfg.NixpkgsRepoJSON)
 	if err != nil {
 		return fmt.Errorf("failed to read nixpkgs Android SDK metadata %s: %w", cfg.NixpkgsRepoJSON, err)

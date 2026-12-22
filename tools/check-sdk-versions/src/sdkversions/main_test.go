@@ -87,6 +87,24 @@ func TestCheckSDKVersionsEndToEndBundledMetadata(t *testing.T) {
 	}
 }
 
+func TestLatestUsesPinnedAliasRatherThanHighestVersion(t *testing.T) {
+	path := writeTestRepoJSON(t, `{
+	  "latest": {"build-tools": "36.0.0"},
+	  "packages": {"build-tools": {"36.0.0": {}, "37.0.0": {}}}
+	}`)
+	cfg := Config{
+		UsedRepoJSON: path, NixpkgsRepoJSON: path,
+		Configured: ConfiguredVersions{BuildTools: []string{"latest"}},
+	}
+	var out bytes.Buffer
+	if err := CheckSDKVersions(cfg, "", &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "not in used metadata") || !strings.Contains(out.String(), "36.0.0 → 37.0.0") {
+		t.Fatal(out.String())
+	}
+}
+
 func TestCheckSDKVersionsReportsMissingConfiguredVersions(t *testing.T) {
 	usedRepoJSON := writeTestRepoJSON(t, `{
   "packages": {
