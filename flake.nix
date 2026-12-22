@@ -261,6 +261,29 @@
 
           sdk-defaults = checkSdkMetadata "android-sdk-defaults" { enable = true; };
 
+          disabled-components =
+            let
+              settings = {
+                enable = true;
+                tools = null;
+                buildTools = [ ];
+                includeNDK = false;
+                ndk = "not-installed";
+                includeEmulator = false;
+                emulator = "not-installed";
+              };
+              disabled = evalAndroidSdkModule linuxPkgs settings;
+            in
+            assert !(disabled.env ? ANDROID_NDK_ROOT || disabled.env ? GRADLE_OPTS);
+            assert
+              !lib.any (path: lib.hasInfix path disabled.enterShell) [
+                "ANDROID_NDK_ROOT"
+                "ANDROID_AVD_HOME"
+                "$ANDROID_HOME/tools"
+                "$ANDROID_HOME/build-tools"
+              ];
+            checkSdkMetadata "android-sdk-disabled-components" settings;
+
           latest-build-tools =
             assert lib.hasSuffix "/build-tools/${latestBuildTools}/aapt2" latestSdk.env.GRADLE_OPTS;
             assert lib.hasInfix "/build-tools/${latestBuildTools}/lib64/" latestSdk.enterShell;

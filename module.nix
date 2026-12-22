@@ -45,6 +45,22 @@ let
     cmake = map (resolve "cmake") cfg.cmake;
   };
   primaryBuildTools = builtins.head versions.buildTools;
+  sdkPaths =
+    lib.optionals (cfg.tools != null) [
+      "$ANDROID_HOME/tools"
+      "$ANDROID_HOME/tools/bin"
+    ]
+    ++ [ "$ANDROID_HOME/platform-tools" ];
+  sdkLibraries = [
+    (lib.makeLibraryPath [
+      pkgs.vulkan-loader
+      pkgs.libGL
+    ])
+  ]
+  ++ lib.optional (versions.buildTools != [ ]) "$ANDROID_HOME/build-tools/${primaryBuildTools}/lib64/"
+  ++ lib.optional (
+    cfg.includeNDK && pkgs.stdenv.hostPlatform.system == "x86_64-linux"
+  ) "$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/lib/";
 
   # nixpkgs' androidenv adds 32-bit glibc, zlib and ncurses5 to every build-tools
   # package on x86_64-linux. Only build-tools <= 29 ship 32-bit host binaries;
@@ -111,7 +127,7 @@ let
     abiVersions = cfg.abis;
     cmakeVersions = versions.cmake;
     includeNDK = cfg.includeNDK;
-    ndkVersions = [ versions.ndk ];
+    ndkVersions = lib.optional cfg.includeNDK versions.ndk;
     useGoogleAPIs = cfg.useGoogleAPIs;
     useGoogleTVAddOns = cfg.useGoogleTVAddOns;
     includeExtras = cfg.includeExtras;
@@ -147,7 +163,9 @@ let
       nixpkgsRepoJson = "${pkgs.path}/pkgs/development/mobile/androidenv/repo.json";
       metadataMode = repoJsonMetadataMode;
       metadataWritable = cfg.repoJsonWritablePath != null;
-      configured = versions;
+      configured = removeAttrs versions (
+        lib.optional (!cfg.includeNDK) "ndk" ++ lib.optional (!cfg.includeEmulator) "emulator"
+      );
     }
   );
 
@@ -410,9 +428,11 @@ in
     env = {
       ANDROID_HOME = "${androidSdk}/libexec/android-sdk";
       ANDROID_SDK_ROOT = "${androidSdk}/libexec/android-sdk";
+    }
+    // lib.optionalAttrs cfg.includeNDK {
       ANDROID_NDK_ROOT = "${androidSdk}/libexec/android-sdk/ndk-bundle";
     }
-    // lib.optionalAttrs cfg.setGradleAapt2Override {
+    // lib.optionalAttrs (cfg.setGradleAapt2Override && versions.buildTools != [ ]) {
       GRADLE_OPTS = lib.mkDefault "-Dorg.gradle.project.android.aapt2FromMavenOverride=${androidSdk}/libexec/android-sdk/build-tools/${primaryBuildTools}/aapt2";
     };
 
@@ -439,16 +459,14 @@ in
 
     enterShell = lib.mkMerge [
       (lib.mkIf cfg.addSdkPaths ''
-        export PATH="$PATH:$ANDROID_HOME/tools:$ANDROID_HOME/tools/bin:$ANDROID_HOME/platform-tools"
-        export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${
-          pkgs.lib.makeLibraryPath [
-            pkgs.vulkan-loader
-            pkgs.libGL
-          ]
-        }:$ANDROID_HOME/build-tools/${primaryBuildTools}/lib64/:$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/lib/:$LD_LIBRARY_PATH"
+        export PATH="$PATH:${lib.concatStringsSep ":" sdkPaths}"
+        export LD_LIBRARY_PATH="''${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}${lib.concatStringsSep ":" sdkLibraries}"
         export ANDROID_USER_HOME="$(pwd)/.android"
+        mkdir -p "$ANDROID_USER_HOME"
+      '')
+      (lib.mkIf (cfg.addSdkPaths && cfg.includeEmulator) ''
         export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
-        mkdir -p "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME"
+        mkdir -p "$ANDROID_AVD_HOME"
       '')
       (lib.mkIf cfg.gradleIntegration.enable ''
         ${gradleIntegration}/bin/sync-android-gradle-integration ${lib.escapeShellArg cfg.gradleIntegration.localPropertiesPath} ${lib.escapeShellArg cfg.gradleIntegration.sdkLinkPath}

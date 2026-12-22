@@ -15,7 +15,7 @@ This is useful when Google has released new Android SDK packages but nixpkgs' ve
 - Exposes:
   - `ANDROID_HOME`
   - `ANDROID_SDK_ROOT`
-  - `ANDROID_NDK_ROOT`
+  - `ANDROID_NDK_ROOT` when the NDK is enabled
 - Optionally sets Gradle's `aapt2FromMavenOverride` to the Nix-provided `aapt2`
 - Provides an opt-in Gradle/Android Studio integration that keeps `local.properties` on a stable project-local SDK path
 - Fixes Android SDK source ZIPs with duplicate entries (for example API 37.0 sources) by unpacking them non-interactively
@@ -313,6 +313,7 @@ Every installed package is an unfree derivation built from Google's archives, so
 - Install only the `platforms` the build needs. `platforms` is a list option, so a devenv profile can append more platforms for local development, for example base `platforms = [ "37.0" ];` and `profiles.dev.module.androidSdk.platforms = [ "36" "35" ];`.
 - Set `tools = null;` unless something uses `$ANDROID_HOME/tools` (for example the legacy `monitor`). The deprecated package is a 155 MB download and also pulls in JDK 8 and 32-bit X11 libraries.
 - Set `includeNDK = false;` and `cmake = [ ];` when the project has no native code.
+- Set `includeEmulator = false;` and `includeSystemImages = false;` for builds that don't run an emulator. Disabled emulator and NDK versions are excluded from configured-version checks and upgrade suggestions. The comparison table still lists available packages.
 - On x86_64-linux, nixpkgs' androidenv adds a 32-bit `ncurses5` to build-tools that cache.nixos.org does not provide, so it is compiled from source. Build-tools 30 and newer ship no 32-bit host binaries, so the module drops this dependency automatically for them (see `buildTools32BitNcurses`).
 
 ## Development
