@@ -128,6 +128,8 @@
               gradleIntegration.enable = enabled;
             }).enterShell;
 
+          example = (import ./examples/project-local/devenv.nix { }).androidSdk;
+
           checkSdkMetadata =
             name: settings:
             let
@@ -184,6 +186,12 @@
               )
             ) sdk.platforms;
             pkgs.runCommand name { nativeBuildInputs = [ realiseChecker ]; } ''
+              ${lib.optionalString (sdk.repoJsonWritablePath != null) ''
+                export DEVENV_ROOT="$TMPDIR/example project"
+                install -Dm644 ${sdk.repoJson} "$DEVENV_ROOT"/${lib.escapeShellArg sdk.repoJsonWritablePath}
+                mkdir -p "$DEVENV_ROOT/app"
+                cd "$DEVENV_ROOT/app"
+              ''}
               ${checker} --strict --google-url=""
               touch $out
             '';
@@ -281,6 +289,18 @@
           check-sdk-versions = self.packages.${system}.check-sdk-versions;
 
           sdk-defaults = checkSdkMetadata "android-sdk-defaults" { enable = true; };
+
+          example-bundled = checkSdkMetadata "android-sdk-example-bundled" (
+            removeAttrs example [
+              "repoJson"
+              "repoJsonWritablePath"
+              "includeSources"
+              "gradleIntegration"
+            ]
+          );
+          example-project-local = checkSdkMetadata "android-sdk-example-project-local" (
+            example // { repoJson = ./repo.json; }
+          );
 
           sdk-presets =
             let

@@ -100,6 +100,8 @@ cp "$(nix build --no-link --print-out-paths github:befrvnk/devenv-android-sdk#re
 
 Alternatively, copy `repo.json` from this repository into `nix/android-sdk/repo.json`.
 
+The [project-local example](examples/project-local/devenv.nix) also enables sources and Gradle integration. `nix flake check` checks the example's SDK versions with both bundled and project-local metadata, including a check from a project subdirectory.
+
 Then reload your shell:
 
 ```bash
