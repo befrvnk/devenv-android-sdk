@@ -308,6 +308,25 @@ androidSdk = {
 
 ### Keeping SDK setup small
 
+Choose a preset with `androidSdk.preset`. All presets include platforms, build tools, platform tools, and command-line tools.
+
+| Preset | Additional components |
+| --- | --- |
+| `minimal` | None |
+| `native` | NDK and CMake (where supported by androidenv) |
+| `emulator` | Emulator and system images |
+| `full` (default) | Native and emulator components, legacy tools, Google add-ons and extras |
+
+Individual options override the preset. For example, to build with the NDK but without CMake or an emulator:
+
+```nix
+androidSdk = {
+  enable = true;
+  preset = "minimal";
+  includeNDK = true;
+};
+```
+
 Every installed package is an unfree derivation built from Google's archives, so none of it comes from cache.nixos.org:
 
 - Install only the `platforms` the build needs. `platforms` is a list option, so a devenv profile can append more platforms for local development, for example base `platforms = [ "37.0" ];` and `profiles.dev.module.androidSdk.platforms = [ "36" "35" ];`.

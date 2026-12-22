@@ -8,6 +8,9 @@
 let
   cfg = config.androidSdk;
   androidSdkDefaults = import ./android-sdk-defaults.nix;
+  full = cfg.preset == "full";
+  withNative = full || cfg.preset == "native";
+  withEmulator = full || cfg.preset == "emulator";
 
   updateRepoJson = pkgs.callPackage ./tools/update-repo-json { bootstrap = cfg.repoJson; };
 
@@ -202,6 +205,22 @@ in
   options.androidSdk = {
     enable = lib.mkEnableOption "project-controlled Android SDK from androidenv metadata";
 
+    preset = lib.mkOption {
+      type = lib.types.enum [
+        "full"
+        "minimal"
+        "native"
+        "emulator"
+      ];
+      default = "full";
+      description = ''
+        Default SDK components. Minimal provides platform, build, platform-tools
+        and command-line packages. Native adds NDK and CMake; emulator adds the
+        emulator and system images. Full retains the original module defaults.
+        Explicit component options override the preset.
+      '';
+    };
+
     repoJson = lib.mkOption {
       type = lib.types.path;
       default = ./repo.json;
@@ -274,7 +293,7 @@ in
 
     tools = lib.mkOption {
       type = lib.types.nullOr lib.types.str;
-      default = androidSdkDefaults.tools;
+      default = if full then androidSdkDefaults.tools else null;
       description = ''
         Legacy Android SDK tools version to install. Set to null to skip the
         deprecated tools package (and its JDK 8 and 32-bit library dependencies)
@@ -284,19 +303,19 @@ in
 
     cmake = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = androidSdkDefaults.cmake;
+      default = lib.optionals withNative androidSdkDefaults.cmake;
       description = "CMake versions to install.";
     };
 
     includeEmulator = lib.mkOption {
       type = lib.types.bool;
-      default = true;
+      default = withEmulator;
       description = "Whether to include the Android emulator.";
     };
 
     includeNDK = lib.mkOption {
       type = lib.types.bool;
-      default = true;
+      default = withNative;
       description = "Whether to include the Android NDK.";
     };
 
@@ -318,7 +337,7 @@ in
 
     includeSystemImages = lib.mkOption {
       type = lib.types.bool;
-      default = true;
+      default = withEmulator;
       description = "Whether to include Android system images.";
     };
 
@@ -336,19 +355,19 @@ in
 
     useGoogleAPIs = lib.mkOption {
       type = lib.types.bool;
-      default = true;
+      default = full;
       description = "Whether to include Google APIs add-ons.";
     };
 
     useGoogleTVAddOns = lib.mkOption {
       type = lib.types.bool;
-      default = true;
+      default = full;
       description = "Whether to include Google TV add-ons.";
     };
 
     includeExtras = lib.mkOption {
       type = lib.types.listOf lib.types.str;
-      default = [ "extras;google;gcm" ];
+      default = lib.optional full "extras;google;gcm";
       description = "Android extras to install.";
     };
 

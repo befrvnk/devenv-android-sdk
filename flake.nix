@@ -261,6 +261,33 @@
 
           sdk-defaults = checkSdkMetadata "android-sdk-defaults" { enable = true; };
 
+          sdk-presets =
+            let
+              components = settings: (evalAndroidSdkModule linuxPkgs (settings // { enable = true; })).androidSdk;
+              minimal = components { preset = "minimal"; };
+              native = components { preset = "native"; };
+              emulator = components { preset = "emulator"; };
+              custom = components {
+                preset = "minimal";
+                includeNDK = true;
+                cmake = [ "3.22.1" ];
+              };
+            in
+            assert minimal.tools == null && minimal.includeExtras == [ ];
+            assert !minimal.useGoogleAPIs && !minimal.useGoogleTVAddOns;
+            assert !minimal.includeNDK && minimal.cmake == [ ];
+            assert !minimal.includeEmulator && !minimal.includeSystemImages;
+            assert native.includeNDK && native.cmake != [ ] && !native.includeEmulator;
+            assert emulator.includeEmulator && emulator.includeSystemImages && !emulator.includeNDK;
+            assert custom.includeNDK && custom.cmake == [ "3.22.1" ];
+            assert lib.all (sdk: sdk.composition.androidsdk.drvPath != "") [
+              minimal
+              native
+              emulator
+              custom
+            ];
+            pkgs.runCommand "android-sdk-presets" { } "touch $out";
+
           disabled-components =
             let
               settings = {
