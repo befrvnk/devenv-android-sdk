@@ -86,12 +86,10 @@ For tests that should not hit the network, pass an empty Google URL:
 Generate the bundled-metadata report used by the repository automation:
 
 ```bash
-nix run .#generate-sdk-version-report -- \
-  --repo-json "$PWD/repo.json" \
-  --flake-lock "$PWD/flake.lock"
+nix run .#generate-sdk-version-report -- --repo-json "$PWD/repo.json"
 ```
 
-The flake app injects a Nix-generated `--configured-json` file built from `android-sdk-defaults.nix`, which is also imported by `module.nix` for the module option defaults. This keeps the automation report in sync with the Nix defaults without hardcoding versions in Go.
+The flake app passes `--configured-json` from `android-sdk-defaults.nix` and `--nixpkgs-repo-json` from the pinned nixpkgs input. It needs no separate GitHub download. Add `--google-url ''` to skip the live Google comparison. The standalone Go binary still supports `--flake-lock` when no explicit nixpkgs metadata path is supplied.
 
 In GitHub Actions, pass `--github-output "$GITHUB_OUTPUT"` to also write the report to the `report` step output.
 

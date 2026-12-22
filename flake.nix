@@ -42,6 +42,7 @@
             text = ''
               exec ${self.packages.${system}.check-sdk-versions}/bin/generate-sdk-version-report \
                 --configured-json ${sdkVersionReportConfiguredJson} \
+                --nixpkgs-repo-json ${pkgs.path}/pkgs/development/mobile/androidenv/repo.json \
                 "$@"
             '';
           };
