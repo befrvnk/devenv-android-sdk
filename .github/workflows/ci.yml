@@ -13,8 +13,12 @@ permissions:
 
 jobs:
   flake:
-    name: Nix flake checks
-    runs-on: ubuntu-latest
+    name: Nix flake checks (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Check out repository
