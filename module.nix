@@ -129,13 +129,13 @@ let
   platformTools = androidComposition.platform-tools;
 
   repoJsonForChecks =
-    if cfg.repoJsonWritablePath != null then cfg.repoJsonWritablePath else toString cfg.repoJson;
+    if cfg.repoJsonWritablePath != null then cfg.repoJsonWritablePath else "${cfg.repoJson}";
 
-  enterMetadataRoot = lib.optionalString (
-    cfg.repoJsonWritablePath != null && !lib.hasPrefix "/" cfg.repoJsonWritablePath
-  ) ''
-    cd -- "''${DEVENV_ROOT:?DEVENV_ROOT is required for relative Android SDK metadata paths}"
-  '';
+  enterMetadataRoot =
+    lib.optionalString (cfg.repoJsonWritablePath != null && !lib.hasPrefix "/" cfg.repoJsonWritablePath)
+      ''
+        cd -- "''${DEVENV_ROOT:?DEVENV_ROOT is required for relative Android SDK metadata paths}"
+      '';
 
   repoJsonMetadataMode =
     if cfg.repoJsonWritablePath != null then "project-local writable" else "bundled/pinned read-only";
@@ -454,7 +454,7 @@ in
       fi
 
       check_sdk_versions_out="$(nix-store "''${realise_args[@]}")"
-      exec "$check_sdk_versions_out/bin/check-sdk-versions" --config ${checkSdkVersionsConfig}
+      exec "$check_sdk_versions_out/bin/check-sdk-versions" --config ${checkSdkVersionsConfig} "$@"
     '';
 
     scripts.update-android-sdk-repo.exec = updateRepoScript;

@@ -148,6 +148,11 @@ func TestCheckSDKVersionsReportsMissingConfiguredVersions(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Fatalf("output missing %q:\n%s", want, text)
 		}
+		cfg.Strict = true
+		out.Reset()
+		if err := CheckSDKVersions(cfg, "", &out); err == nil || !strings.Contains(out.String(), "99.0") {
+			t.Fatalf("strict check should report and reject missing versions: %v\n%s", err, out.String())
+		}
 	}
 }
 

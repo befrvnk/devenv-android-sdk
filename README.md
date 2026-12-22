@@ -180,6 +180,8 @@ Run this first when deciding whether to update Android SDK versions:
 check-sdk-versions
 ```
 
+For CI, `check-sdk-versions --strict --google-url=''` checks configured versions offline and exits nonzero if any are missing. Without `--strict`, missing versions are advisory. `nix flake check` also checks the bundled metadata against the module defaults, including legacy tools, extras, and system images.
+
 `check-sdk-versions` compares:
 
 - `Google`: latest stable versions currently published by Google

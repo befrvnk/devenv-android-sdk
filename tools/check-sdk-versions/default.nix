@@ -16,4 +16,9 @@ buildGoModule {
   ];
 
   inherit doCheck;
+  checkPhase = ''
+    runHook preCheck
+    go test ./...
+    runHook postCheck
+  '';
 }

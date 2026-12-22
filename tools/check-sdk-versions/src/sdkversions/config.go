@@ -8,6 +8,7 @@ import (
 )
 
 type Config struct {
+	Strict           bool               `json:"-"`
 	UsedRepoJSON     string             `json:"usedRepoJson"`
 	NixpkgsRepoJSON  string             `json:"nixpkgsRepoJson"`
 	MetadataMode     string             `json:"metadataMode"`

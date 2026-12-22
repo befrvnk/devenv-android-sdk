@@ -78,8 +78,10 @@ Run the checker with a config file:
 For tests that should not hit the network, pass an empty Google URL:
 
 ```bash
-./result/bin/check-sdk-versions --config /path/to/config.json --google-url ''
+./result/bin/check-sdk-versions --config /path/to/config.json --google-url '' --strict
 ```
+
+`--strict` fails after printing the report if a configured version is absent from the used metadata. Newer versions and unavailable Google metadata remain advisory.
 
 Generate the bundled-metadata report used by the repository automation:
 

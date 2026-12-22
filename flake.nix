@@ -170,6 +170,66 @@
               gradleIntegration.enable = enabled;
             }).enterShell;
 
+          checkSdkMetadata =
+            name: settings:
+            let
+              evaluated = evalAndroidSdkModule pkgs settings;
+              sdk = evaluated.androidSdk;
+              repo = lib.importJSON sdk.repoJson;
+              checker = pkgs.writeShellScript "check-sdk-versions" evaluated.scripts.check-sdk-versions.exec;
+              # Exercise the generated config without invoking Nix from inside a build.
+              realiseChecker = pkgs.writeShellScriptBin "nix-store" ''
+                echo ${self.packages.${system}.check-sdk-versions}
+              '';
+              requirePackage =
+                path:
+                lib.assertMsg (lib.hasAttrByPath path repo) "Missing SDK metadata: ${lib.concatStringsSep "." path}";
+            in
+            assert
+              sdk.tools == null
+              || requirePackage [
+                "packages"
+                "tools"
+                sdk.tools
+              ];
+            assert lib.all (
+              extra:
+              requirePackage [
+                "extras"
+                extra
+              ]
+            ) sdk.includeExtras;
+            assert lib.all (
+              platform:
+              (
+                !sdk.includeSources
+                || requirePackage [
+                  "packages"
+                  "sources"
+                  platform
+                ]
+              )
+              && (
+                !sdk.includeSystemImages
+                || lib.all (
+                  type:
+                  lib.all (
+                    abi:
+                    requirePackage [
+                      "images"
+                      platform
+                      type
+                      abi
+                    ]
+                  ) sdk.abis
+                ) sdk.systemImageTypes
+              )
+            ) sdk.platforms;
+            pkgs.runCommand name { nativeBuildInputs = [ realiseChecker ]; } ''
+              ${checker} --strict --google-url=""
+              touch $out
+            '';
+
           # androidenv adds 32-bit libraries to build-tools on x86_64-linux only.
           linuxPkgs = import nixpkgs {
             system = "x86_64-linux";
@@ -222,6 +282,8 @@
               '';
 
           check-sdk-versions = self.packages.${system}.check-sdk-versions;
+
+          sdk-defaults = checkSdkMetadata "android-sdk-defaults" { enable = true; };
 
           latest-build-tools =
             assert lib.hasSuffix "/build-tools/${latestBuildTools}/aapt2" latestSdk.env.GRADLE_OPTS;

@@ -107,10 +107,10 @@ func CheckSDKVersions(cfg Config, googleURL string, out io.Writer) error {
 		return fmt.Errorf("failed to read nixpkgs Android SDK metadata %s: %w", cfg.NixpkgsRepoJSON, err)
 	}
 
-	fmt.Fprintln(out, "Fetching Google repository versions...")
 	googleRepo := GoogleRepository{}
 	googleAvailable := false
 	if googleURL != "" {
+		fmt.Fprintln(out, "Fetching Google repository versions...")
 		if googleXML, err := FetchGoogleRepository(googleURL); err != nil {
 			fmt.Fprintf(out, "  ⚠ Could not fetch Google's repository XML; continuing with local metadata only: %v\n", err)
 		} else if parsed, err := ParseGoogleRepository(googleXML); err != nil {
@@ -153,6 +153,9 @@ func CheckSDKVersions(cfg Config, googleURL string, out io.Writer) error {
 		printGoogleNewerGuidance(out, cfg)
 	}
 
+	if metadataMissing && cfg.Strict {
+		return fmt.Errorf("configured SDK versions are missing from %s", cfg.UsedRepoJSON)
+	}
 	return nil
 }
 
